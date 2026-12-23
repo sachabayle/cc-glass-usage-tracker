@@ -1,3 +1,5 @@
+<p align="center"><img src="imgs/icon.png" width="128" alt=""></p>
+
 # CC Usage Tracker
 
 **Your Claude usage limits in the Mac menu bar, always up to date.**

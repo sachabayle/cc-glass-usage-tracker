@@ -28,6 +28,7 @@ mkdir -p "$APP_PATH/Contents/Resources"
 
 cp "$BINARY" "$APP_PATH/Contents/MacOS/CCUsageTracker"
 chmod +x "$APP_PATH/Contents/MacOS/CCUsageTracker"
+cp imgs/AppIcon.icns "$APP_PATH/Contents/Resources/AppIcon.icns"
 
 cat > "$APP_PATH/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,6 +37,7 @@ cat > "$APP_PATH/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleExecutable</key><string>CCUsageTracker</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleName</key><string>$APP_NAME</string>
     <key>CFBundleDisplayName</key><string>$APP_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
