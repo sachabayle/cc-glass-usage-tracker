@@ -37,12 +37,12 @@ See how much of your 5-hour and weekly limits is left without opening a terminal
 git clone https://github.com/sachabayle/cc-glass-usage-tracker.git
 cd cc-glass-usage-tracker
 ./build-app.sh
-open "$HOME/Applications/CC Usage Tracker.app"
+open "$HOME/Applications/CC Glass Usage Tracker.app"
 ```
 
 On first launch, the app asks once whether to open when your Mac starts, and macOS asks whether to allow notifications.
 
-To add a widget, right-click the desktop, choose **Edit Widgets** and search for "CC Usage".
+To add a widget, right-click the desktop, choose **Edit Widgets** and search for "CC Glass".
 
 To uninstall, turn off **Launch at login** in the right-click menu, then delete the app from `~/Applications` and the folder `~/.claude/cc-usage-tracker`. If you installed the optional bridge described below, uninstall it from the settings first.
 

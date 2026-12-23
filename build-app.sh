@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_NAME="CC Usage Tracker"
+APP_NAME="CC Glass Usage Tracker"
 BUNDLE_ID="com.ccusage.tracker"
 VERSION="1"
 BUILD_DIR=".build/release"

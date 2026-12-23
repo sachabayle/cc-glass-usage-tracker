@@ -93,7 +93,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate {
         defer { UserDefaults.standard.set(true, forKey: asked) }
         guard SMAppService.mainApp.status != .enabled else { return }
         let alert = NSAlert()
-        alert.messageText = "Open CC Usage Tracker when your Mac starts?"
+        alert.messageText = "Open CC Glass Usage Tracker when your Mac starts?"
         alert.informativeText = "It has to be running to fill your calendar and send notifications. You can change this any time by right-clicking its menu bar icon."
         alert.addButton(withTitle: "Open at Startup")
         alert.addButton(withTitle: "Not Now")

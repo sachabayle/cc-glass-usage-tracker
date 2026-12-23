@@ -221,7 +221,7 @@ final class BridgeInstaller {
 
     private static let bridgeScript = #"""
 #!/bin/bash
-# CC Usage Tracker bridge — installed by the menu bar app.
+# CC Glass Usage Tracker bridge — installed by the menu bar app.
 # Reads Claude Code statusline JSON, persists rate_limits to one file per
 # session (sessions/<session_id>.json), then chains to the user's previous
 # statusline command and forwards stdout. One file per session means no two

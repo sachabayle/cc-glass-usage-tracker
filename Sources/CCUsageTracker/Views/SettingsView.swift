@@ -113,7 +113,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 480, height: 520)
-        .navigationTitle("CC Usage Tracker")
+        .navigationTitle("CC Glass Usage Tracker")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
