@@ -1,6 +1,6 @@
 <p align="center"><img src="imgs/icon.png" width="128" alt=""></p>
 
-# CC Usage Tracker
+# CC Glass Usage Tracker
 
 **Your Claude usage limits in the Mac menu bar, always up to date.**
 
@@ -34,8 +34,8 @@ See how much of your 5-hour and weekly limits is left without opening a terminal
 ## Install
 
 ```sh
-git clone https://github.com/sachabayle/cc-usage-tracker.git
-cd cc-usage-tracker
+git clone https://github.com/sachabayle/cc-glass-usage-tracker.git
+cd cc-glass-usage-tracker
 ./build-app.sh
 open "$HOME/Applications/CC Usage Tracker.app"
 ```
