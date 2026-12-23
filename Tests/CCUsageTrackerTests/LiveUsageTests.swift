@@ -25,6 +25,20 @@ final class LiveUsageTests: XCTestCase {
         XCTAssertNil(snap?.sevenDay.usedPercentage)
     }
 
+    func testTellsAnIncompatibleClaudeCodeFromOtherFailures() {
+        func incompatible(_ s: String) -> Bool { LiveUsage.isIncompatible(Data(s.utf8)) }
+        // Command changed or removed, reply renamed, no reply at all.
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"subtype":"error","error":"Unsupported control request subtype: get_usage","error_code":"unsupported_request"}}"#), true)
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"subtype":"success","response":{"limits":{}}}}"#), true)
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"subtype":"success","response":{"rate_limits":{"five_hour":{"used":37}}}}}"#), true)
+        XCTAssertEqual(incompatible(""), true)
+        // Signed out, another error, an unused window, normal.
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"subtype":"success","response":{"rate_limits_available":false,"rate_limits":null}}}"#), false)
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"subtype":"error","error":"network"}}"#), false)
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"response":{"rate_limits":{"five_hour":null,"seven_day":null}}}}"#), false)
+        XCTAssertEqual(incompatible(#"{"type":"control_response","response":{"response":{"rate_limits":{"five_hour":{"utilization":37}}}}}"#), false)
+    }
+
     func testNoRateLimitsReturnsNil() {
         XCTAssertNil(parse(""))
         XCTAssertNil(parse("not json"))

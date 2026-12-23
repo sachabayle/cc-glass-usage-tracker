@@ -54,7 +54,7 @@ To uninstall, turn off **Launch at login** in the right-click menu, then delete 
 
 ## How it works
 
-Every 2 minutes the app runs your own `claude` command and asks it for your current usage, the same numbers as `/usage`. No prompt is sent to a model. The request (`get_usage`) is not a documented interface, so a Claude Code update could break it.
+Every 2 minutes the app runs your own `claude` command and asks it for your current usage, the same numbers as `/usage`. No prompt is sent to a model. The request (`get_usage`) is not a documented interface, so a Claude Code update could break it. If that happens, the app says so instead of leaving you with old numbers.
 
 The original project's **statusline bridge** is still there as an optional second source, installed from the settings. It adds a script to your Claude Code status line that records usage during terminal sessions, and needs [`jq`](https://jqlang.org/).
 

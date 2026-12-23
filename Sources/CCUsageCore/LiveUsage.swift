@@ -36,6 +36,24 @@ public enum LiveUsage {
         )
     }
 
+    /// Whether the CLI answered in a way this app can't read, because its version
+    /// changed or lacks `get_usage`. Being signed out or offline doesn't count.
+    public static func isIncompatible(_ output: Data) -> Bool {
+        let reply = output.split(separator: UInt8(ascii: "\n")).lazy
+            .compactMap { try? JSONSerialization.jsonObject(with: Data($0)) as? [String: Any] }
+            .first { $0["type"] as? String == "control_response" }?["response"] as? [String: Any]
+        guard let reply else { return true }
+        if reply["subtype"] as? String == "error" {
+            return reply["error_code"] as? String == "unsupported_request"
+        }
+        guard let limits = (reply["response"] as? [String: Any])?["rate_limits"] else { return true }
+        if limits is NSNull { return false }
+        return !["five_hour", "seven_day"].contains { name in
+            let window = (limits as? [String: Any])?[name]
+            return window is NSNull || (window as? [String: Any])?["utilization"] != nil
+        }
+    }
+
     private static func rateLimit(_ window: Window?) -> RateLimit {
         RateLimit(usedPercentage: window?.utilization,
                   resetsAt: window?.resets_at.flatMap(date))

@@ -15,6 +15,8 @@ final class UsageStore: ObservableObject {
 
     @Published private(set) var snapshot: UsageSnapshot?
     @Published private(set) var history = TrackerFile.history.load(UsageHistory.self) ?? UsageHistory()
+    /// The installed Claude Code doesn't answer in a way this app can read.
+    @Published private(set) var isIncompatible = false
     @Published private(set) var bridgeInstalled: Bool = false
     @Published private(set) var bridgeActivated: Bool = false
 
@@ -71,7 +73,9 @@ final class UsageStore: ObservableObject {
         guard !isFetchingLive else { return }
         isFetchingLive = true
         Task {
-            if let fresh = await LiveUsageService.fetch() { liveSnapshot = fresh }
+            let live = await LiveUsageService.fetch()
+            if let fresh = live.snapshot { liveSnapshot = fresh }
+            isIncompatible = live.isIncompatible
             isFetchingLive = false
             refresh()
         }

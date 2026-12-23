@@ -36,13 +36,17 @@ struct UsagePanelView: View {
                     )
                 }
 
-                if store.isStale {
+                if store.isStale, store.isIncompatible {
+                    incompatible
+                } else if store.isStale {
                     staleBanner
                 }
 
                 HistoryView(history: store.history,
                             activeUntil: store.snapshot?.fiveHour.resetsAt.flatMap { $0 > Date() ? $0 : nil },
                             settings: settings)
+            } else if store.isIncompatible {
+                incompatible
             } else if store.bridgeInstalled, !store.bridgeActivated {
                 bridgeBypassed
             } else if store.bridgeInstalled {
@@ -129,10 +133,28 @@ struct UsagePanelView: View {
             Text("Last updated \(staleText) ago · couldn't reach Claude")
                 .font(.system(size: 10))
         }
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(.primary.opacity(0.8))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var incompatible: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.yellow)
+                Text("Can't read your usage")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            Text("Your version of Claude Code doesn't work with this app. An update probably changed it. Get the latest version of both.")
+                .font(.system(size: 11))
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Check for a new version of this app ↗",
+                 destination: URL(string: "https://github.com/sachabayle/cc-glass-usage-tracker")!)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var staleText: String {

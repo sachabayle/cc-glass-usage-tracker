@@ -17,14 +17,17 @@ enum LiveUsageService {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    static func fetch() async -> UsageSnapshot? {
+    static func fetch() async -> (snapshot: UsageSnapshot?, isIncompatible: Bool) {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: run().flatMap { LiveUsage.parse($0) })
+                guard let output = run() else { return continuation.resume(returning: (nil, false)) }
+                let isIncompatible = LiveUsage.isIncompatible(output)
+                continuation.resume(returning: (isIncompatible ? nil : LiveUsage.parse(output), isIncompatible))
             }
         }
     }
 
+    /// Returns nil if the CLI is missing or didn't finish.
     private static func run() -> Data? {
         guard let cliPath else { return nil }
         let process = Process()
@@ -51,11 +54,12 @@ enum LiveUsageService {
         } catch { return nil }
 
         // Offline, the CLI may hang; don't let that block later polls.
+        let started = Date()
         let timeout = DispatchWorkItem { process.terminate() }
         DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: timeout)
         let data = try? output.fileHandleForReading.readToEnd()
         process.waitUntilExit()
         timeout.cancel()
-        return data
+        return Date().timeIntervalSince(started) < 30 ? data ?? Data() : nil
     }
 }
