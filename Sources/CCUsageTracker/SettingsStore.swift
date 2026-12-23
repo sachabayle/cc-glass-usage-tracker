@@ -8,7 +8,7 @@ final class SettingsStore: ObservableObject {
 
     @AppStorage("warnThreshold") var warnThreshold: Double = 0.60
     @AppStorage("dangerThreshold") var dangerThreshold: Double = 0.85
-    @AppStorage("notificationsEnabled") var notificationsEnabled: Bool = false
+    @AppStorage("notificationsEnabled") var notificationsEnabled: Bool = true
 
     private init() {}
 }

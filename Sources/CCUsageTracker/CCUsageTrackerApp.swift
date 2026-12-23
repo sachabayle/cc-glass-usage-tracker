@@ -1,9 +1,8 @@
 import SwiftUI
-import CCUsageCore
 
 @main
 struct CCUsageTrackerApp: App {
-    @StateObject private var usageStore = UsageStore.shared
+    @NSApplicationDelegateAdaptor private var statusItem: StatusItemController
     @StateObject private var openRouter = OpenRouterService.shared
     @StateObject private var settings = SettingsStore.shared
 
@@ -14,25 +13,6 @@ struct CCUsageTrackerApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
-            UsagePanelView(
-                store: usageStore,
-                openRouter: openRouter,
-                settings: settings
-            )
-        } label: {
-            MenuBarLabelView(
-                snapshot: usageStore.snapshot,
-                isStale: usageStore.isStale,
-                weeklyHealth: usageStore.snapshot.map {
-                    UsageHealth(percentage: $0.sevenDay.usedPercentage.map { $0/100 },
-                                warnAt: settings.warnThreshold,
-                                dangerAt: settings.dangerThreshold)
-                } ?? .unavailable
-            )
-        }
-        .menuBarExtraStyle(.window)
-
         Settings {
             SettingsView(settings: settings, openRouter: openRouter)
         }

@@ -121,33 +121,6 @@ final class BridgeInstaller {
         }
     }
 
-    /// Rewrites `~/.claude/settings.json`'s `statusLine.command` off then back
-    /// on so a Claude Code session that was already running when the bridge
-    /// activated picks it up and starts emitting payloads. Without this, a
-    /// running session keeps whatever statusLine it had at startup and the menu
-    /// bar never receives fresh data. Async sleep keeps the main actor free.
-    func reactivate() async throws {
-        guard let settings = Self.readSettingsJSON() else { throw InstallError.settingsUnreadable }
-        let prev = sanitizePrevCommand(
-            UserDefaults.standard.string(forKey: Self.backupKey)
-            ?? (try? String(contentsOfFile: Self.prevCommandPath, encoding: .utf8)))
-
-        var off = settings
-        if let prev {
-            off["statusLine"] = ["type": "command", "command": prev]
-        } else {
-            off["statusLine"] = nil
-        }
-        try Self.writeSettingsJSON(off)
-
-        // Brief pause so Claude Code observes the non-bridge state and re-reads.
-        try await Task.sleep(nanoseconds: 500_000_000)
-
-        var on = off
-        on["statusLine"] = ["type": "command", "command": bridgeCommand]
-        try Self.writeSettingsJSON(on)
-    }
-
     /// Writes the bridge script, patches `~/.claude/settings.json`'s
     /// `statusLine.command` to invoke it, and backs up the previous value.
     func install() throws {
@@ -284,10 +257,10 @@ if [ -n "$FIVE_PCT" ] || [ -n "$WEEK_PCT" ]; then
         updated_at: ($now|tonumber),
         model: $m,
         session_id: $s,
-        five_hour: { used_percentage: ($f5p|tonumber?) // null,
-                     resets_at:       ($f5r|tonumber?) // null },
-        seven_day: { used_percentage: ($wp |tonumber?) // null,
-                     resets_at:       ($wr |tonumber?) // null }
+        five_hour: { used_percentage: (($f5p|tonumber?) // null),
+                     resets_at:       (($f5r|tonumber?) // null) },
+        seven_day: { used_percentage: (($wp |tonumber?) // null),
+                     resets_at:       (($wr |tonumber?) // null) }
       }' > "$TMP" 2>/dev/null && mv "$TMP" "$SESSION_FILE" || rm -f "$TMP"
 fi
 

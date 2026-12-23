@@ -5,7 +5,7 @@ import Foundation
 /// A single rate-limit window as reported by Claude Code's statusline feed.
 /// `used_percentage` is 0–100, pre-calculated by Anthropic. `resets_at` is the
 /// Unix epoch second at which the window resets, or nil if not provided.
-public struct RateLimit: Equatable {
+public struct RateLimit: Codable, Equatable {
     public let usedPercentage: Double?     // nil = not available (API plan / pre-first-response)
     public let resetsAt: Date?
 
@@ -22,7 +22,7 @@ public struct RateLimit: Equatable {
 /// Canonical usage state, sourced from `~/.claude/cc-usage-tracker/state.json`,
 /// which is written by the statusline bridge on every Claude Code assistant
 /// message. `updatedAt` is when the bridge last wrote the file (epoch seconds).
-public struct UsageSnapshot: Equatable {
+public struct UsageSnapshot: Codable, Equatable {
     public let fiveHour: RateLimit
     public let sevenDay: RateLimit
     public let updatedAt: Date

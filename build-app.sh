@@ -53,10 +53,54 @@ cat > "$APP_PATH/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# The widgets are an app extension inside the app. macOS only loads it if it is
+# sandboxed, so it needs an exception to read the files the app saves.
+WIDGET="$APP_PATH/Contents/PlugIns/CCUsageWidget.appex"
+mkdir -p "$WIDGET/Contents/MacOS"
+cp "$BUILD_DIR/CCUsageWidget" "$WIDGET/Contents/MacOS/CCUsageWidget"
+
+cat > "$WIDGET/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>CCUsageWidget</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID.widget</string>
+    <key>CFBundleName</key><string>CCUsageWidget</string>
+    <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleVersion</key><string>$VERSION</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION.0</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
+    </dict>
+</dict>
+</plist>
+PLIST
+
+ENTITLEMENTS="$BUILD_DIR/CCUsageWidget.entitlements"
+cat > "$ENTITLEMENTS" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key><true/>
+    <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+    <array><string>/.claude/cc-usage-tracker/</string></array>
+</dict>
+</plist>
+PLIST
+
+echo "==> Signing (locally, no Apple account needed)…"
+codesign --force --sign - --entitlements "$ENTITLEMENTS" "$WIDGET"
+codesign --force --sign - "$APP_PATH"
+
 echo "==> Installed to: $APP_PATH"
 echo ""
 echo "Done. To run:"
 echo "  open \"$APP_PATH\""
 echo ""
-echo "To launch at login, add it via:"
-echo "  System Settings > General > Login Items > + (select the .app)"
+echo "To launch it at login, right-click its menu bar icon."

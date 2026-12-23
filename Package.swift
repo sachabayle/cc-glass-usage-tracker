@@ -19,6 +19,13 @@ let package = Package(
                 // None yet. Assets.xcassets would go here when wrapping as .app.
             ]
         ),
+        .executableTarget(
+            name: "CCUsageWidget",
+            dependencies: ["CCUsageCore"],
+            path: "Sources/CCUsageWidget",
+            // Widgets are app extensions, which start from the system's own entry point.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])]
+        ),
         .testTarget(
             name: "CCUsageTrackerTests",
             dependencies: ["CCUsageCore"],

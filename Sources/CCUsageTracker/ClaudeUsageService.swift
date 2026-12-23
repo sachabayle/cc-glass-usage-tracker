@@ -28,9 +28,8 @@ final class ClaudeUsageService {
         return s.contains { $0.pathExtension == "json" }
     }
 
-    /// Scans session files, decodes each, and aggregates. Returns nil when no
-    /// session file carries any rate-limit window.
-    func readSnapshot() -> UsageSnapshot? {
+    /// Decodes every session file.
+    func readSessions() -> [SessionSnapshot] {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: sessionsDirURL, includingPropertiesForKeys: nil)) ?? []
         let snapshots: [SessionSnapshot] = urls.filter { $0.pathExtension == "json" }.compactMap { url in
@@ -40,7 +39,7 @@ final class ClaudeUsageService {
             return s
         }
         pruneStale(urls: urls)
-        return ClaudeUsageCore.aggregate(snapshots: snapshots)
+        return snapshots
     }
 
     // ponytail: bounded cleanup — drop session files older than 7 days so the

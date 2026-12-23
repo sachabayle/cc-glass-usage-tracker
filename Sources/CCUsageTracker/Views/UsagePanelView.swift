@@ -6,68 +6,63 @@ struct UsagePanelView: View {
     @ObservedObject var store: UsageStore
     @ObservedObject var openRouter: OpenRouterService
     @ObservedObject var settings: SettingsStore
-    @Environment(\.openSettings) private var openSettings
+
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var installError: String?
     @State private var installing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 18) {
             header
-            Divider().opacity(0.4).padding(.vertical, 10)
 
             if let snapshot = store.snapshot {
-                LimitRowView(
-                    title: "5-hour window",
-                    tag: "PRIMARY",
-                    limit: snapshot.fiveHour,
-                    health: UsageHealth(percentage: snapshot.fiveHour.usedPercentage.map { $0/100 },
-                                        warnAt: settings.warnThreshold, dangerAt: settings.dangerThreshold),
-                    dimmed: store.isStale,
-                    shortFormat: true
-                )
-                .padding(.bottom, 14)
-
-                Divider().opacity(0.4).padding(.bottom, 14)
-
-                LimitRowView(
-                    title: "Weekly limit",
-                    tag: "7 DAYS",
-                    limit: snapshot.sevenDay,
-                    health: UsageHealth(percentage: snapshot.sevenDay.usedPercentage.map { $0/100 },
-                                        warnAt: settings.warnThreshold, dangerAt: settings.dangerThreshold),
-                    dimmed: store.isStale,
-                    shortFormat: false
-                )
-                .padding(.bottom, 14)
-
-                Divider().opacity(0.4).padding(.bottom, 14)
+                HStack(spacing: 0) {
+                    LimitRingView(
+                        title: "5 hours",
+                        limit: snapshot.fiveHour,
+                        health: UsageHealth(percentage: snapshot.fiveHour.usedPercentage.map { $0/100 },
+                                            warnAt: settings.warnThreshold, dangerAt: settings.dangerThreshold),
+                        dimmed: store.isStale,
+                        shortFormat: true
+                    )
+                    LimitRingView(
+                        title: "Week",
+                        limit: snapshot.sevenDay,
+                        health: UsageHealth(percentage: snapshot.sevenDay.usedPercentage.map { $0/100 },
+                                            warnAt: settings.warnThreshold, dangerAt: settings.dangerThreshold),
+                        dimmed: store.isStale,
+                        shortFormat: false
+                    )
+                }
 
                 if store.isStale {
                     staleBanner
-                        .padding(.bottom, 14)
                 }
+
+                HistoryView(history: store.history,
+                            activeUntil: store.snapshot?.fiveHour.resetsAt.flatMap { $0 > Date() ? $0 : nil },
+                            settings: settings)
             } else if store.bridgeInstalled, !store.bridgeActivated {
                 bridgeBypassed
-            } else if store.isReactivating {
-                reactivatingBridge
             } else if store.bridgeInstalled {
                 waitingForSession
             } else {
                 installPrompt
             }
 
-            openRouterCard
-                .padding(.top, store.snapshot == nil ? 0 : 0)
-
-            Divider().opacity(0.4).padding(.top, 12).padding(.bottom, 8)
-            footer
+            if openRouter.hasApiKey {
+                openRouterCard
+            }
         }
         .padding(16)
-        .frame(width: 340)
-        .background(.regularMaterial)
+        .frame(width: 280)
+        // A plain color: glass recolors `.primary` text, halo included.
+        .foregroundStyle(colorScheme == .dark ? Color.white : .black)
+        .panelBackground()
         .task {
             store.refresh()
+            store.refreshLive()
             if openRouter.hasApiKey { await openRouter.refresh() }
         }
     }
@@ -83,36 +78,38 @@ struct UsagePanelView: View {
                         .font(.system(size: 13, weight: .semibold))
                     Text(updatedText)
                         .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.primary.opacity(0.8))
                 }
             }
             Spacer()
             Button {
                 store.refresh()
+                store.refreshLive()
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .glassButton()
+            .buttonBorderShape(.circle)
         }
     }
 
+    /// The Claude mark, taken from the installed Claude app.
+    @ViewBuilder
     private var icon: some View {
-        RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(
-                LinearGradient(
-                    colors: [Color(red: 0.85, green: 0.47, blue: 0.34), Color(red: 0.77, green: 0.35, blue: 0.23)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .frame(width: 22, height: 22)
-            .overlay(
-                Text("C")
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-            )
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") {
+            if let mark = NSImage(contentsOf: app.appendingPathComponent("Contents/Resources/TrayIconTemplate@3x.png")) {
+                Image(nsImage: mark)
+                    .resizable()
+                    .renderingMode(.template)
+                    .foregroundStyle(Color(hex: "d97757"))
+                    .frame(width: 34, height: 34)
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+                    .resizable()
+                    .frame(width: 26, height: 26)
+            }
+        }
     }
 
     private var updatedText: String {
@@ -129,7 +126,7 @@ struct UsagePanelView: View {
         HStack(spacing: 6) {
             Image(systemName: "clock.badge.exclamationmark")
                 .font(.system(size: 10))
-            Text("Last updated \(staleText) ago · open Claude Code to refresh")
+            Text("Last updated \(staleText) ago · couldn't reach Claude")
                 .font(.system(size: 10))
         }
         .foregroundStyle(.tertiary)
@@ -159,22 +156,6 @@ struct UsagePanelView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 8)
-    }
-
-    private var reactivatingBridge: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Re-activating bridge…")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-            Text("Nudging Claude Code to pick up the bridge for a running session.")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 16)
     }
 
     private var waitingForSession: some View {
@@ -286,19 +267,27 @@ struct UsagePanelView: View {
         .padding(12)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
     }
+}
 
-    // MARK: - Footer
+// MARK: - Liquid Glass
 
-    private var footer: some View {
-        HStack {
-            Text("Auto-refresh 10s")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-            Spacer()
-            Button("Settings") { openSettings() }
-                .buttonStyle(.plain)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+private extension View {
+    /// `.clear` is the most transparent glass, but it doesn't adapt to what is
+    /// behind it: a tint and a soft halo keep the text readable over a white page.
+    @ViewBuilder
+    func panelBackground() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let base = Color(nsColor: .windowBackgroundColor)
+        if #available(macOS 26, *) {
+            shadow(color: base.opacity(0.8), radius: 4)
+                .glassEffect(.clear.tint(base.opacity(0.4)), in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
         }
+    }
+
+    @ViewBuilder
+    func glassButton() -> some View {
+        if #available(macOS 26, *) { buttonStyle(.glass) } else { buttonStyle(.bordered) }
     }
 }

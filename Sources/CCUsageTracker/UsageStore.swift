@@ -2,6 +2,7 @@ import Foundation
 import CCUsageCore
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 /// Observable bridge between ClaudeUsageService and SwiftUI views.
 ///
@@ -13,17 +14,19 @@ final class UsageStore: ObservableObject {
     static let shared = UsageStore()
 
     @Published private(set) var snapshot: UsageSnapshot?
+    @Published private(set) var history = TrackerFile.history.load(UsageHistory.self) ?? UsageHistory()
     @Published private(set) var bridgeInstalled: Bool = false
     @Published private(set) var bridgeActivated: Bool = false
-    @Published private(set) var isReactivating: Bool = false
 
     private let service: ClaudeUsageService
     private let settings: SettingsStore
     private var fileSource: DispatchSourceFileSystemObject?
     private var pollTimer: Timer?
-    /// Guards `reactivate()` to once per app launch — it rewrites
-    /// ~/.claude/settings.json, so we don't want a tight loop.
-    private var hasReactivatedThisSession = false
+    private var liveTimer: Timer?
+    /// Last usage fetched from the CLI; competes with the bridge's session
+    /// files, the most recent one wins.
+    private var liveSnapshot: UsageSnapshot?
+    private var isFetchingLive = false
 
     /// A snapshot is stale if no Claude Code session has written state.json in
     /// the last 5 minutes.
@@ -43,8 +46,13 @@ final class UsageStore: ObservableObject {
         // again — earlier builds / the test self-check could leave it as a
         // no-op (`true`) that blanks CC's status line.
         BridgeInstaller.shared.recoverPrevCommandIfNeeded()
+        requestNotificationPermission()
         refresh()
         beginWatching()
+        refreshLive()
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshLive() }
+        }
     }
 
     func stop() {
@@ -52,38 +60,61 @@ final class UsageStore: ObservableObject {
         fileSource = nil
         pollTimer?.invalidate()
         pollTimer = nil
+        liveTimer?.invalidate()
+        liveTimer = nil
+    }
+
+    /// Fetch usage from the CLI. Skipped if one is running or under 10s old, so
+    /// reopening the popover can't hammer the usage endpoint.
+    func refreshLive() {
+        if let last = liveSnapshot?.updatedAt, Date().timeIntervalSince(last) < 10 { return }
+        guard !isFetchingLive else { return }
+        isFetchingLive = true
+        Task {
+            if let fresh = await LiveUsageService.fetch() { liveSnapshot = fresh }
+            isFetchingLive = false
+            refresh()
+        }
     }
 
     /// Re-read state.json and update the bridge-installed flag.
     func refresh() {
-        snapshot = service.readSnapshot()
+        let sessions = service.readSessions(), previous = snapshot
+        snapshot = [liveSnapshot, ClaudeUsageCore.aggregate(snapshots: sessions)]
+            .compactMap { $0 }
+            .max { $0.updatedAt < $1.updatedAt }
         bridgeInstalled = BridgeInstaller.shared.isInstalled
         bridgeActivated = BridgeInstaller.shared.isActivated
-
-        // Debug: write diagnostic to /tmp so we can verify the app is reading sessions
-        let debug = "refresh at \(Date()) — snapshot: \(snapshot != nil) — fiveHour: \(snapshot?.fiveHour.usedPercentage ?? -1) — bridge: \(bridgeInstalled)/\(bridgeActivated)"
-        try? debug.write(toFile: "/tmp/cc-usage-debug.log", atomically: true, encoding: .utf8)
-
-        // If the bridge is active but no live data is flowing (snapshot stale
-        // or missing), nudge Claude Code to re-read settings.json so a running
-        // session picks up the bridge. Throttled to once per app launch.
-        if bridgeActivated, isStale, !hasReactivatedThisSession {
-            hasReactivatedThisSession = true
-            Task { await reactivateBridge() }
-        }
+        recordHistory(sessions)
+        updateWidgets(previous: previous)
+        notifyIfNeeded()
     }
 
-    private func reactivateBridge() async {
-        isReactivating = true
-        do {
-            try await BridgeInstaller.shared.reactivate()
-            // Give the running CC session a moment to write a fresh payload.
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            refresh()
-        } catch {
-            hasReactivatedThisSession = false
+    private func recordHistory(_ sessions: [SessionSnapshot]) {
+        var updated = history
+        for session in sessions {
+            updated.record(fiveHour: session.five_hour?.used_percentage,
+                           resetsAt: session.five_hour?.resets_at.map(Date.init(timeIntervalSince1970:)),
+                           sevenDay: session.seven_day?.used_percentage)
         }
-        isReactivating = false
+        updated.record(fiveHour: liveSnapshot?.fiveHour.usedPercentage,
+                       resetsAt: liveSnapshot?.fiveHour.resetsAt,
+                       sevenDay: liveSnapshot?.sevenDay.usedPercentage)
+        guard updated != history else { return }
+        history = updated
+        TrackerFile.history.save(updated)
+    }
+
+    private func updateWidgets(previous: UsageSnapshot?) {
+        guard let snapshot, snapshot != previous else { return }
+        TrackerFile.latest.save(snapshot)
+        // macOS limits reloads, so only when a figure on them changed.
+        func shown(_ limit: RateLimit?) -> RateLimit {
+            RateLimit(usedPercentage: limit?.usedPercentage?.rounded(), resetsAt: limit?.resetsAt?.roundedToMinute)
+        }
+        if shown(snapshot.fiveHour) != shown(previous?.fiveHour) || shown(snapshot.sevenDay) != shown(previous?.sevenDay) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     // MARK: - File watching
@@ -115,29 +146,24 @@ final class UsageStore: ObservableObject {
 
     // MARK: - Notifications
 
-    private var lastNotified5h: UsageHealth = .ok
-    private var lastNotified7d: UsageHealth = .ok
+    private var alerts = UsageAlerts()
 
-    func evaluateNotifications() {
-        guard settings.notificationsEnabled, let snap = snapshot else { return }
-        let h5 = UsageHealth(percentage: snap.fiveHour.usedPercentage.map { $0/100 },
-                             warnAt: settings.warnThreshold, dangerAt: settings.dangerThreshold)
-        let h7 = UsageHealth(percentage: snap.sevenDay.usedPercentage.map { $0/100 },
-                             warnAt: settings.warnThreshold, dangerAt: settings.dangerThreshold)
+    private func notifyIfNeeded() {
+        guard let snapshot else { return }
+        for alert in alerts.check(snapshot) where settings.notificationsEnabled {
+            send(title: alert.title, body: alert.body)
+        }
+    }
 
-        if h5 == .danger && lastNotified5h != .danger {
-            send(title: "Claude 5-hour limit nearly reached",
-                 body: "\(Int((snap.fiveHour.usedPercentage ?? 0).rounded()))% used")
-        }
-        if h7 == .danger && lastNotified7d != .danger {
-            send(title: "Claude weekly limit nearly reached",
-                 body: "\(Int((snap.sevenDay.usedPercentage ?? 0).rounded()))% used")
-        }
-        lastNotified5h = h5
-        lastNotified7d = h7
+    /// macOS asks the user once, then remembers the answer.
+    private func requestNotificationPermission() {
+        // Outside an .app bundle (`swift run`), the notification center crashes.
+        guard settings.notificationsEnabled, Bundle.main.bundleIdentifier != nil else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     private func send(title: String, body: String) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         let content = UNMutableNotificationContent()
         content.title = title

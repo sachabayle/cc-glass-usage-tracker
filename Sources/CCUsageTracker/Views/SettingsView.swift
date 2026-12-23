@@ -25,7 +25,7 @@ struct SettingsView: View {
                             .font(.system(size: 12, weight: .semibold))
                         Text(bridgeInstalled
                              ? "Live usage data flows from Claude Code."
-                             : "Required for the menu bar to receive live data.")
+                             : "Optional. Usage already comes from the claude command.")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
@@ -62,7 +62,7 @@ struct SettingsView: View {
                         .frame(width: 70)
                         .multilineTextAlignment(.trailing)
                 }
-                Toggle("Notifications at danger", isOn: $settings.notificationsEnabled)
+                Toggle("Notify at 80%, at 90% and on reset", isOn: $settings.notificationsEnabled)
             }
 
             Section("OpenRouter") {
